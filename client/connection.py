@@ -6,7 +6,7 @@ TCP 连接管理：建立连接、心跳、自动重连、消息收发
 import socket
 import threading
 import time
-from protocol import (
+from client.protocol import (
     encode_message, MessageProtocol, MessageType
 )
 
@@ -93,7 +93,7 @@ class ChatConnection:
 
     def send_message(self, msg_type, payload, seq=None):
         """发送编码后的消息，线程安全"""
-        from protocol import encode_message
+        from client.protocol import encode_message
         data = encode_message(msg_type, payload, seq)
         failed = False
         with self._lock:

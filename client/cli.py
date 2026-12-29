@@ -17,12 +17,12 @@ from prompt_toolkit.completion import WordCompleter
 from prompt_toolkit.history import InMemoryHistory
 from prompt_toolkit.formatted_text import HTML
 
-from protocol import MessageType
-from outgoing_messages import OutgoingMessages
-from connection import ChatConnection
-from message_handler import MessageHandler
-from message_store import MessageStore
-from p2p import P2PClient
+from client.protocol import MessageType
+from client.outgoing_messages import OutgoingMessages
+from client.connection import ChatConnection
+from client.message_handler import MessageHandler
+from client.message_store import MessageStore
+from client.p2p import P2PClient
 
 
 CMD_COMPLETER = WordCompleter([
@@ -54,7 +54,7 @@ class ChatCLI:
     """prompt_toolkit 滚动式聊天 CLI — 后台线程打印消息，主线程读输入"""
 
     def __init__(self, host=None, port=None):
-        from config import Config
+        from client.config import Config
         self.host = host or Config.SERVER_HOST
         self.port = port or Config.SERVER_PORT
 

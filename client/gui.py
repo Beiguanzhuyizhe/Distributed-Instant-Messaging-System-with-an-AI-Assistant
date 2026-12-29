@@ -14,11 +14,11 @@ from tkinter import messagebox
 
 import webview
 
-from connection import ChatConnection
-from message_handler import MessageHandler
-from message_store import MessageStore
-from p2p import P2PClient
-from web_bridge import WebBridge
+from client.connection import ChatConnection
+from client.message_handler import MessageHandler
+from client.message_store import MessageStore
+from client.p2p import P2PClient
+from client.web_bridge import WebBridge
 
 
 class ChatGUI:
@@ -41,7 +41,7 @@ class ChatGUI:
         demo_control_file=None,
         demo_ack_dir=None,
     ):
-        from config import Config
+        from client.config import Config
         self.host = host or Config.SERVER_HOST
         self.port = port or Config.SERVER_PORT
         self.demo_role = demo_role

@@ -16,8 +16,8 @@ import uuid
 
 import webview
 
-from protocol import MessageType
-from outgoing_messages import OutgoingMessages
+from client.protocol import MessageType
+from client.outgoing_messages import OutgoingMessages
 
 
 def _now() -> int:

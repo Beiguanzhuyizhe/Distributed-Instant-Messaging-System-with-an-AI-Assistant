@@ -2,7 +2,7 @@
 消息处理中枢：接收服务端推送的所有消息并分发到应用层回调
 """
 
-from protocol import MessageType, SequenceGenerator
+from client.protocol import MessageType, SequenceGenerator
 
 
 class MessageHandler:
@@ -67,21 +67,21 @@ class MessageHandler:
     # --- 快捷发送方法 ---
 
     def send_login(self, username, password_hash):
-        from protocol import make_login_payload
+        from client.protocol import make_login_payload
         return self.connection.send_message(
             MessageType.LOGIN_REQ,
             make_login_payload(username, password_hash)
         )
 
     def send_register(self, username, password_hash, public_key=""):
-        from protocol import make_register_payload
+        from client.protocol import make_register_payload
         return self.connection.send_message(
             MessageType.REGISTER_REQ,
             make_register_payload(username, password_hash, public_key)
         )
 
     def send_private_msg(self, from_id, to_id, content, msg_id=None, *, seq=None):
-        from protocol import make_private_msg_payload
+        from client.protocol import make_private_msg_payload
         client_msg_id = msg_id if msg_id is not None else self.next_msg_id()
         payload = make_private_msg_payload(
             from_id, to_id, content, msg_id=client_msg_id
@@ -92,7 +92,7 @@ class MessageHandler:
         )
 
     def send_group_msg(self, from_id, group_id, content, msg_id=None, *, seq=None):
-        from protocol import make_group_msg_payload
+        from client.protocol import make_group_msg_payload
         client_msg_id = msg_id if msg_id is not None else self.next_msg_id()
         payload = make_group_msg_payload(
             from_id, group_id, content, msg_id=client_msg_id
@@ -103,7 +103,7 @@ class MessageHandler:
         )
 
     def send_ai_query(self, from_id, group_id, query, context=None):
-        from protocol import make_ai_query_payload
+        from client.protocol import make_ai_query_payload
         payload = make_ai_query_payload(from_id, group_id, query)
         if context:
             payload["context"] = context
@@ -112,7 +112,7 @@ class MessageHandler:
         )
 
     def send_recall(self, msg_id):
-        from protocol import make_recall_payload
+        from client.protocol import make_recall_payload
         return self._send_tracked(MessageType.MSG_RECALL, make_recall_payload(str(msg_id)))
 
     def request_history(self, target_type, target_id, limit=50):

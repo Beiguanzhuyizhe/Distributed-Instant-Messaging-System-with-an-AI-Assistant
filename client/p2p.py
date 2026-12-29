@@ -21,9 +21,9 @@ from typing import Optional, Callable
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from config import Config
-from connection import ChatConnection
-from protocol import MessageType
+from client.config import Config
+from client.connection import ChatConnection
+from client.protocol import MessageType
 
 logger = logging.getLogger(__name__)
 

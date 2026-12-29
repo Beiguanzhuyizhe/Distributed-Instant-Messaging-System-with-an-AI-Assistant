@@ -12,16 +12,11 @@ import sys
 import os
 
 
-def _ensure_path():
-    """确保 client/ 目录在 sys.path 中"""
-    client_dir = os.path.dirname(os.path.abspath(__file__))
-    if client_dir not in sys.path:
-        sys.path.insert(0, client_dir)
+if __package__ in (None, ""):
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def main():
-    _ensure_path()
-
     parser = argparse.ArgumentParser(
         description="Chat System Client - Distributed Instant Messaging"
     )
@@ -66,13 +61,13 @@ def main():
 
 
 def _start_cli(host, port):
-    from cli import ChatCLI
+    from client.cli import ChatCLI
     cli = ChatCLI(host=host, port=port)
     cli.run()
 
 
 def _start_gui(args):
-    from gui import ChatGUI
+    from client.gui import ChatGUI
     gui = ChatGUI(
         host=args.host,
         port=args.port,

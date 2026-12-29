@@ -5,6 +5,10 @@ import asyncio
 import logging
 import sys
 
+if __package__ in (None, ""):
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from server.config import ServerConfig
 from server.tcp_server import ChatServer
 

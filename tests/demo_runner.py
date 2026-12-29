@@ -1540,10 +1540,8 @@ class DemoRunner:
         if self.args.use_existing_server:
             print("  [SKIP] --use-existing-server 模式不停止外部服务端，跳过断线重连 smoke。")
             return "使用已有服务端，已跳过"
-        if str(CLIENT_ROOT) not in sys.path:
-            sys.path.insert(0, str(CLIENT_ROOT))
-        from connection import ChatConnection
-        from protocol import MessageType as ClientMessageType
+        from client.connection import ChatConnection
+        from client.protocol import MessageType as ClientMessageType
 
         suffix = str(int(time.time() * 1000))[-8:]
         username = f"reconn_{suffix}"
