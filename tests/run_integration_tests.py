@@ -134,7 +134,7 @@ def t3_login():
 
 def t4_private_msg():
     global private_msg_id
-    content = f"Hello Bob {SUFFIX}"
+    content = "Hello Bob"
     u1.send(MessageType.PRIVATE_MSG, {"to_id": u2.user_id, "content": content})
     ack = u1.recv(
         MessageType.PRIVATE_MSG,
@@ -172,7 +172,7 @@ def t6_join_group():
 
 def t7_group_msg():
     assert group_id is not None
-    content = f"Hello group {SUFFIX}"
+    content = "Hello group"
     u2.send(MessageType.GROUP_MSG, {"group_id": group_id, "content": content})
     ack = u2.recv(
         MessageType.GROUP_MSG,
