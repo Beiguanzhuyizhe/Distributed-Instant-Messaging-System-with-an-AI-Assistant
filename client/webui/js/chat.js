@@ -29,215 +29,10 @@
     return name ? name.charAt(0).toUpperCase() : '?';
   }
 
-  function makeChatKey(chatType, target) {
-    if (chatType == null || target == null || target === '') return '';
-    return String(chatType) + ':' + String(target);
-  }
-
-  function chatKeyForMessage(m, username) {
-    if (!m) return '';
-    if (m.chat_key) return String(m.chat_key);
-    if (m.related_type && m.related_target != null && m.related_target !== '') {
-      return makeChatKey(m.related_type, m.related_target);
-    }
-    if (m.type === 'system') {
-      return '';
-    }
-    if (m.type === 'ai' && m.group_id != null && m.group_id !== '') {
-      return makeChatKey('group', m.group_id);
-    }
-    if (m.type === 'group') {
-      return makeChatKey('group', m.group_id || m.target_id);
-    }
-    if (m.type === 'ai') {
-      return makeChatKey('ai', 'AI Assistant');
-    }
-    if (m.type === 'private') {
-      if (m.target_id != null && m.target_id !== '') return makeChatKey('private', m.target_id);
-      if (m.sender && m.sender !== username && m.from_id != null && m.from_id !== '') return makeChatKey('private', m.from_id);
-      if (m.sender === username && m.receiver_id != null && m.receiver_id !== '') return makeChatKey('private', m.receiver_id);
-      if (m.sender === username && m.to_id != null && m.to_id !== '') return makeChatKey('private', m.to_id);
-      if (m.receiver && m.sender === username) return makeChatKey('private', m.receiver);
-      if (m.sender && m.sender !== username) return makeChatKey('private', m.sender);
-    }
-    return '';
-  }
-
-  function messageBelongsToChat(m, ctx) {
-    if (!m || !ctx || !ctx.chatType) return false;
-    var chatType = ctx.chatType;
-    var targetName = ctx.targetName;
-    var targetId = ctx.targetId;
-    var username = ctx.username;
-    var keyTarget = chatType === 'private' ? targetId : chatType === 'ai' ? 'AI Assistant' : targetName;
-    var currentKey = makeChatKey(chatType, keyTarget);
-    var msgKey = chatKeyForMessage(m, username);
-
-    if (chatType === 'ai') {
-      return msgKey === makeChatKey('ai', 'AI Assistant');
-    }
-
-    if (!currentKey || !msgKey || msgKey !== currentKey) return false;
-
-    if (chatType === 'private') {
-      return m.type === 'private' || m.type === 'system' || m.type === 'ai';
-    }
-
-    if (chatType === 'group') {
-      return m.type === 'group' || m.type === 'system' || m.type === 'ai';
-    }
-
-    return false;
-  }
-
-  function messageIdentity(m, username) {
-    var key = chatKeyForMessage(m, username);
-    var id = m.server_msg_id || m.msg_id || m.local_msg_id || m.event_id;
-    if (key && id) return key + '|' + String(id);
-    return '';
-  }
-
-  function newEventId(prefix) {
-    return String(prefix || 'evt') + '-' + Date.now() + '-' + Math.random().toString(36).slice(2);
-  }
-
-  function isLocalMessage(m) {
-    if (!m) return false;
-    var localId = m.local_msg_id ? String(m.local_msg_id) : '';
-    var serverId = m.server_msg_id ? String(m.server_msg_id) : '';
-    var msgId = m.msg_id ? String(m.msg_id) : '';
-    return m.status === 'pending' ||
-      Boolean(localId && (!serverId || serverId === localId || msgId === localId));
-  }
-
-  function senderKeyForMessage(m, username) {
-    if (!m) return '';
-    if (m.from_id != null && m.from_id !== '') return 'id:' + String(m.from_id);
-    if (m.sender === username) return 'self:' + String(username || '');
-    if (m.sender) return 'name:' + String(m.sender);
-    return '';
-  }
-
-  function timestampValue(m) {
-    var value = Number(m && (m.sort_ts || m.timestamp || 0));
-    return isFinite(value) ? value : 0;
-  }
-
-  function isLocalServerDuplicate(a, b, username) {
-    var aLocal = isLocalMessage(a);
-    var bLocal = isLocalMessage(b);
-    if (aLocal === bLocal) return false;
-    if (a.type !== b.type) return false;
-    if (a.type === 'system' || b.type === 'system') return false;
-
-    var keyA = chatKeyForMessage(a, username);
-    var keyB = chatKeyForMessage(b, username);
-    if (!keyA || keyA !== keyB) return false;
-
-    if (String(a.content || '') !== String(b.content || '')) return false;
-
-    var senderA = senderKeyForMessage(a, username);
-    var senderB = senderKeyForMessage(b, username);
-    if (senderA && senderB && senderA !== senderB) return false;
-
-    var tsA = timestampValue(a);
-    var tsB = timestampValue(b);
-    if (tsA && tsB && Math.abs(tsA - tsB) > 8) return false;
-
-    return true;
-  }
-
-  function messageEquivalent(a, b, username) {
-    if (!a || !b) return false;
-    if (messageIdentity(a, username) && messageIdentity(a, username) === messageIdentity(b, username)) {
-      return true;
-    }
-    if (isLocalServerDuplicate(a, b, username)) {
-      return true;
-    }
-    return false;
-  }
-
-  function preferMergedMessage(existing, incoming) {
-    var merged = Object.assign({}, existing, incoming);
-    if (existing.local_msg_id && !merged.local_msg_id) merged.local_msg_id = existing.local_msg_id;
-    if (incoming.server_msg_id || (incoming.msg_id && !isLocalMessage(incoming))) {
-      merged.server_msg_id = incoming.server_msg_id || incoming.msg_id;
-      merged.msg_id = incoming.msg_id || incoming.server_msg_id;
-      if (existing.local_msg_id) merged.local_msg_id = existing.local_msg_id;
-      if (!incoming.status || incoming.status === 'pending') merged.status = 'sent';
-    } else if (existing.server_msg_id) {
-      merged.server_msg_id = existing.server_msg_id;
-      merged.msg_id = existing.msg_id || existing.server_msg_id;
-    }
-    return merged;
-  }
-
-  function mergeMessages(prev, incoming, username) {
-    var next = prev.slice();
-    incoming.forEach(function (msg) {
-      var idx = -1;
-      for (var i = 0; i < next.length; i++) {
-        if (messageEquivalent(next[i], msg, username)) {
-          idx = i;
-          break;
-        }
-      }
-      if (idx >= 0) {
-        next[idx] = preferMergedMessage(next[idx], msg);
-      } else {
-        next.push(msg);
-      }
-    });
-    return sortMessages(next);
-  }
-
-  function messageSortValue(m) {
-    return Number(m.sort_ts || m.timestamp || 0);
-  }
-
-  function sortMessages(messages) {
-    return messages.slice().sort(function (a, b) {
-      return messageSortValue(a) - messageSortValue(b);
-    });
-  }
-
-  function buildAiDirectContext(messages, username) {
-    return (messages || []).filter(function (m) {
-      return m.type !== 'system' && messageBelongsToChat(m, {
-        chatType: 'ai',
-        targetName: 'AI Assistant',
-        targetId: -1,
-        username: username,
-      });
-    }).slice(-10).map(function (m) {
-      return { sender: m.sender, content: m.content };
-    });
-  }
-
-  function formatGroupTitle(groupId, groupName) {
-    var gid = String(groupId || '').trim();
-    var name = String(groupName || '').trim();
-    return name || ('Group #' + gid);
-  }
-
-  function avatarNameForChat(chatType, targetName, groupName) {
-    if (chatType === 'ai') return 'AI';
-    if (chatType === 'group') return formatGroupTitle(targetName, groupName);
-    return targetName;
-  }
-
-  function connectionStatusText(connected) {
-    return connected ? 'Online' : 'Offline';
-  }
-
-  function connectionStatusClass(connected) {
-    return 'status-dot ' + (connected ? 'online' : 'offline');
-  }
-
-  function connectionStatusTextClass(connected) {
-    return 'status-text ' + (connected ? 'online' : 'offline');
-  }
+  const {makeChatKey, messageBelongsToChat, mergeMessages, buildAiDirectContext,
+    newEventId, formatGroupTitle, avatarNameForChat, connectionStatusText,
+    connectionStatusClass, connectionStatusTextClass} = window.App.chatRouting;
+  const chatState = window.App.chatState;
 
   // ============================================================
   // 聊天头部
@@ -484,7 +279,14 @@
     var initialGroups = props.initialGroups || {};
     var initialAvailableGroups = props.initialAvailableGroups || {};
     var initialConnected = typeof props.initialConnected === 'boolean' ? props.initialConnected : true;
-    var _useState3 = useState([]), messages = _useState3[0], setMessages = _useState3[1];
+    const [timeline, setTimeline] = useState(chatState.initial());
+    const {messages, unreadCounts, lastMsgTimes} = timeline;
+    function setMessages(update) {
+      setTimeline(prev => ({...prev, messages: update(prev.messages)}));
+    }
+    function clearUnread(key, forget = false) {
+      setTimeline(prev => chatState.reduce(prev, forget ? 'leave' : 'select', key));
+    }
     var _useState4 = useState(initialOnlineUsers), onlineUsers = _useState4[0], setOnlineUsers = _useState4[1];
     var _useState5 = useState(initialGroups), groups = _useState5[0], setGroups = _useState5[1];
     var _useState19 = useState(initialAvailableGroups), availableGroups = _useState19[0], setAvailableGroups = _useState19[1];
@@ -494,9 +296,6 @@
     var _useState9 = useState(initialConnected), connected = _useState9[0], setConnected = _useState9[1];
     var _useState15 = useState(null), contextMenu = _useState15[0], setContextMenu = _useState15[1];
     var _useState16 = useState(''), searchQuery = _useState16[0], setSearchQuery = _useState16[1];
-    // 未读计数 state + 最后消息时间（用于联系人排序）
-    var _useState17 = useState({}), unreadCounts = _useState17[0], setUnreadCounts = _useState17[1];
-    var _useState18 = useState({}), lastMsgTimes = _useState18[0], setLastMsgTimes = _useState18[1];
     var _useState20 = useState(null), demoNotice = _useState20[0], setDemoNotice = _useState20[1];
 
     // 对话框状态
@@ -639,34 +438,13 @@
     useEffect(function () {
       var unsubs = [];
 
-      unsubs.push(window.Bridge.on('new_message', function (data) {
-        setMessages(function (prev) {
-          return mergeMessages(prev, [data], username);
-        });
-
-        var isOwn = data.sender === username;
-        var isCurrent = messageBelongsToChat(data, {
-          chatType: currentChatType,
-          targetName: currentTarget,
-          targetId: currentTargetId,
-          username: username,
-        });
-        var key = chatKeyForMessage(data, username);
-        // 更新最后消息时间（用于排序，自己的消息也更新）
-        if (key) {
-          setLastMsgTimes(function (prev) {
-            return Object.assign({}, prev, { [key]: data.timestamp || Math.floor(Date.now() / 1000) });
-          });
-        }
-        // 自己的消息不触发未读红点
-        if (key && !isOwn && !isCurrent) {
-          setUnreadCounts(function (prev) {
-            var next = Object.assign({}, prev);
-            next[key] = (next[key] || 0) + 1;
-            return next;
-          });
-        }
-      }));
+      const ctx = {username, chatType: currentChatType, targetName: currentTarget, targetId: currentTargetId};
+      ['new_message', 'history', 'message_recalled', 'message_acked'].forEach(type => {
+        unsubs.push(window.Bridge.on(type, data => {
+          const now = Math.floor(Date.now() / 1000);
+          setTimeline(prev => chatState.reduce(prev, type, data, ctx, now));
+        }));
+      });
 
       unsubs.push(window.Bridge.on('online_users', function (data) {
         if (data.online_users) setOnlineUsers(data.online_users);
@@ -680,68 +458,6 @@
         if (data.available_groups) setAvailableGroups(data.available_groups);
       }));
 
-      unsubs.push(window.Bridge.on('history', function (data) {
-        if (data.messages) {
-          setMessages(function (prev) {
-            var historyKey = data.chat_key || (
-              data.type === 'group'
-                ? makeChatKey('group', data.target_id != null ? data.target_id : currentTarget)
-                : makeChatKey('private', data.target_id)
-            );
-            var incoming = data.messages.map(function (hm) {
-              if (!hm.chat_key && historyKey) {
-                return Object.assign({}, hm, { chat_key: historyKey });
-              }
-              return hm;
-            });
-            var incomingIdentities = new Set();
-            incoming.forEach(function (hm) {
-              var identity = messageIdentity(hm, username);
-              if (identity) incomingIdentities.add(identity);
-            });
-            var kept = prev.filter(function (m) {
-              var key = chatKeyForMessage(m, username);
-              if (historyKey && key !== historyKey) return true;
-              return !incoming.some(function (hm) { return messageEquivalent(m, hm, username); });
-            });
-            return sortMessages(kept.concat(incoming));
-          });
-        }
-      }));
-
-      unsubs.push(window.Bridge.on('message_recalled', function (data) {
-        setMessages(function (prev) {
-          return prev.map(function (m) {
-            if (m.msg_id === data.msg_id || m.local_msg_id === data.msg_id || m.server_msg_id === data.msg_id) {
-              return Object.assign({}, m, { is_recalled: true, content: '[Message recalled]' });
-            }
-            return m;
-          });
-        });
-      }));
-
-      unsubs.push(window.Bridge.on('message_acked', function (data) {
-        setMessages(function (prev) {
-          var updated = prev.map(function (m) {
-            if (m.local_msg_id === data.local_msg_id || m.msg_id === data.msg_id) {
-              var hasServerId = data.msg_id && data.msg_id !== data.local_msg_id;
-              var status = data.status || (hasServerId ? 'sent' : (m.status || 'sent'));
-              var next = Object.assign({}, m, {
-                status: status,
-                timestamp: data.timestamp || m.timestamp
-              });
-              if (data.msg_id && data.msg_id !== data.local_msg_id) {
-                next.msg_id = data.msg_id;
-                next.server_msg_id = data.msg_id;
-              }
-              if (data.error) next.error = data.error;
-              return next;
-            }
-            return m;
-          });
-          return mergeMessages([], updated, username);
-        });
-      }));
 
       unsubs.push(window.Bridge.on('connection_status', function (data) {
         setConnected(data.status === 'reconnected' || data.status === 'connected');
@@ -761,16 +477,7 @@
         if (data.groups) setGroups(data.groups);
         if (data.available_groups) setAvailableGroups(data.available_groups);
         if (data.group_id) {
-          setUnreadCounts(function (prev) {
-            var next = Object.assign({}, prev);
-            delete next['group:' + data.group_id];
-            return next;
-          });
-          setLastMsgTimes(function (prev) {
-            var next = Object.assign({}, prev);
-            delete next['group:' + data.group_id];
-            return next;
-          });
+          clearUnread('group:' + data.group_id, true);
         }
         // 如果当前正在查看的群组被退出，清空聊天界面
         if (currentChatType === 'group' && data.group_id && String(data.group_id) === String(currentTarget)) {
@@ -834,11 +541,7 @@
         var key = type === 'group' ? 'group:' + name :
                   type === 'ai' ? 'ai:' + name :
                   'private:' + id;
-        setUnreadCounts(function (prev) {
-          var next = Object.assign({}, prev);
-          delete next[key];
-          return next;
-        });
+        clearUnread(key);
         if (type === 'private') {
           window.Bridge.requestHistory('private', id);
         } else if (type === 'group') {
@@ -870,11 +573,7 @@
       var key = type === 'group' ? 'group:' + name :
                 type === 'ai' ? 'ai:' + name :
                 'private:' + id;
-      setUnreadCounts(function (prev) {
-        var next = Object.assign({}, prev);
-        delete next[key];
-        return next;
-      });
+      clearUnread(key);
       if (type === 'ai') {
         // AI 聊天：不请求服务器历史（用本地消息）
       } else if (type === 'private') {
@@ -1135,19 +834,5 @@
     );
   }
 
-  window.App = window.App || {};
-  window.App.__chatRouting = {
-    makeChatKey: makeChatKey,
-    chatKeyForMessage: chatKeyForMessage,
-    messageBelongsToChat: messageBelongsToChat,
-    messageEquivalent: messageEquivalent,
-    mergeMessages: mergeMessages,
-    buildAiDirectContext: buildAiDirectContext,
-    formatGroupTitle: formatGroupTitle,
-    avatarNameForChat: avatarNameForChat,
-    connectionStatusText: connectionStatusText,
-    connectionStatusClass: connectionStatusClass,
-    connectionStatusTextClass: connectionStatusTextClass,
-  };
   window.App.ChatLayout = ChatLayout;
 })();

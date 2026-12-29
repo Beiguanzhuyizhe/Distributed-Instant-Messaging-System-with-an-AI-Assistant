@@ -1,7 +1,5 @@
 // Mount the real event subscription without a browser.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
 
 const listeners = new Map();
@@ -28,8 +26,7 @@ const window = {App: {}, Bridge: {
   },
 }};
 const context = vm.createContext({React, window, console});
-const js = path.join(__dirname, '../client/webui/js');
-vm.runInContext(fs.readFileSync(path.join(js, 'chat.js'), 'utf8'), context);
+require('./load_chat')(context);
 window.App.ChatLayout({username: 'alice'});
 const subscribe = effects.find(fn => fn.toString().includes("'new_message'"));
 const cleanup = subscribe();
@@ -38,8 +35,8 @@ const receive = id => listeners.get('new_message')({
   chat_key: 'private:2', content: 'hello', msg_id: id, timestamp: 1700000000,
 });
 receive('id-1');
-assert.equal(states[0].length, 1);
-assert.equal(states[10]['private:2'], 1);
+assert.equal(states[0].messages.length, 1);
+assert.equal(states[0].unreadCounts['private:2'], 1);
 cleanup();
 assert.equal(listeners.size, 0);
 subscribe()();

@@ -3,10 +3,6 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const chatJs = fs.readFileSync(
-  path.join(__dirname, '..', 'client', 'webui', 'js', 'chat.js'),
-  'utf8',
-);
 const sidebarJs = fs.readFileSync(
   path.join(__dirname, '..', 'client', 'webui', 'js', 'sidebar.js'),
   'utf8',
@@ -30,7 +26,7 @@ const sandbox = {
 };
 
 vm.createContext(sandbox);
-vm.runInContext(chatJs, sandbox);
+require('./load_chat')(sandbox);
 vm.runInContext(sidebarJs, sandbox);
 
 const routing = sandbox.window.App.__chatRouting;
