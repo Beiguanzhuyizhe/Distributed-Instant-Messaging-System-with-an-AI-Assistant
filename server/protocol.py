@@ -256,6 +256,7 @@ class Connection:
         self.writer = writer
         self.protocol = protocol or MessageProtocol()
         self._closed = False
+        self._writer_closed = False
         self._remote_addr = writer.get_extra_info("peername") if writer else None
 
     @property
@@ -317,8 +318,10 @@ class Connection:
 
     def close(self):
         """关闭连接"""
-        if not self._closed:
-            self._closed = True
+        # Read EOF and local transport closure are distinct.
+        self._closed = True
+        if not self._writer_closed:
+            self._writer_closed = True
             try:
                 self.writer.close()
             except Exception:

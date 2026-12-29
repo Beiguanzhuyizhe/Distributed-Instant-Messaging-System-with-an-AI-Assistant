@@ -181,6 +181,8 @@ class ChatServer:
         )
 
         self._server = None
+        self._clients = {}
+        self._stopping = False
 
     # ---------------------------------------------------------------
     # 生命周期
@@ -192,14 +194,14 @@ class ChatServer:
         await asyncio.to_thread(init_db, self.config.db_path)
         await self.user_manager.reset_online_statuses()
 
-        self.heartbeat.start()
-
+        self._stopping = False
         self._server = await asyncio.start_server(
-            self._handle_client,
+            self._accept_client,
             host=self.config.host,
             port=self.config.tcp_port,
         )
 
+        self.heartbeat.start()
         addr = self._server.sockets[0].getsockname()
         logger.info("ChatServer listening on %s:%s", addr[0], addr[1])
         print(f"ChatServer started on {addr[0]}:{addr[1]}")
@@ -207,11 +209,27 @@ class ChatServer:
         async with self._server:
             await self._server.serve_forever()
 
+    def _accept_client(self, reader, writer):
+        if self._stopping:
+            writer.close()
+            return
+        task = asyncio.create_task(self._handle_client(reader, writer))
+        self._clients[task] = writer
+        task.add_done_callback(self._clients.pop)
+
     async def stop(self):
         """停止服务器"""
-        self.heartbeat.stop()
+        self._stopping = True
         if self._server:
             self._server.close()
+        self.heartbeat.stop()
+        # Closing the listener alone does not wake active stream readers.
+        for writer in self._clients.values():
+            if not writer.is_closing():
+                writer.close()
+        if self._clients:
+            await asyncio.gather(*self._clients)
+        if self._server:
             await self._server.wait_closed()
         logger.info("ChatServer stopped")
 
