@@ -273,8 +273,8 @@
   // 主聊天组件
   // ============================================================
 
-  function ChatLayout(props) {
-    var username = props.username;
+  function useChatSession(props) {
+    const username = props.username;
     var initialOnlineUsers = props.initialOnlineUsers || {};
     var initialGroups = props.initialGroups || {};
     var initialAvailableGroups = props.initialAvailableGroups || {};
@@ -287,113 +287,14 @@
     function clearUnread(key, forget = false) {
       setTimeline(prev => chatState.reduce(prev, forget ? 'leave' : 'select', key));
     }
-    var _useState4 = useState(initialOnlineUsers), onlineUsers = _useState4[0], setOnlineUsers = _useState4[1];
-    var _useState5 = useState(initialGroups), groups = _useState5[0], setGroups = _useState5[1];
-    var _useState19 = useState(initialAvailableGroups), availableGroups = _useState19[0], setAvailableGroups = _useState19[1];
-    var _useState6 = useState(null), currentTarget = _useState6[0], setCurrentTarget = _useState6[1];
-    var _useState7 = useState(null), currentTargetId = _useState7[0], setCurrentTargetId = _useState7[1];
-    var _useState8 = useState('private'), currentChatType = _useState8[0], setCurrentChatType = _useState8[1];
-    var _useState9 = useState(initialConnected), connected = _useState9[0], setConnected = _useState9[1];
-    var _useState15 = useState(null), contextMenu = _useState15[0], setContextMenu = _useState15[1];
-    var _useState16 = useState(''), searchQuery = _useState16[0], setSearchQuery = _useState16[1];
-    var _useState20 = useState(null), demoNotice = _useState20[0], setDemoNotice = _useState20[1];
-
-    // 对话框状态
-    var _useState10 = useState(false), showAiDialog = _useState10[0], setShowAiDialog = _useState10[1];
-    var _useState11 = useState(false), showGroupDialog = _useState11[0], setShowGroupDialog = _useState11[1];
-    var _useState12 = useState('create'), groupDialogType = _useState12[0], setGroupDialogType = _useState12[1];
-    var _useState13 = useState(''), groupDialogValue = _useState13[0], setGroupDialogValue = _useState13[1];
-    var _useState14 = useState(''), groupDialogTitle = _useState14[0], setGroupDialogTitle = _useState14[1];
-
-    var joinGroupOptions = useMemo(function () {
-      return Object.keys(availableGroups).map(function (gid) {
-        var item = availableGroups[gid] || {};
-        return {
-          id: gid,
-          name: item.name || ('Group #' + gid),
-          joined: Boolean(item.joined || Object.prototype.hasOwnProperty.call(groups, gid)),
-        };
-      }).filter(function (item) {
-        return !item.joined;
-      });
-    }, [availableGroups, groups]);
-
-    var leaveGroupOptions = useMemo(function () {
-      return Object.keys(groups).map(function (gid) {
-        return { id: gid, name: groups[gid] || ('Group #' + gid) };
-      });
-    }, [groups]);
-
-    // Refs for GSAP animations
-    var chatMainRef = useRef(null);
-    var sidebarRef = useRef(null);
-    var headerRef = useRef(null);
-    var inputRef = useRef(null);
-    var welcomeRef = useRef(null);
-    var prevTargetRef = useRef(null);
-
-    // ---- Animation: 页面入场 ----
-    useEffect(function () {
-      if (typeof gsap !== 'undefined') {
-        // 侧边栏从左侧滑入
-        if (sidebarRef.current) {
-          gsap.fromTo(sidebarRef.current,
-            { x: -30, opacity: 0 },
-            { x: 0, opacity: 1, duration: 0.5, ease: 'power3.out' }
-          );
-        }
-        // 主内容区淡入
-        if (chatMainRef.current) {
-          gsap.fromTo(chatMainRef.current,
-            { opacity: 0, y: 10 },
-            { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out', delay: 0.1 }
-          );
-        }
-        // 状态栏从下方滑入
-        var statusBar = document.querySelector('.status-bar');
-        if (statusBar) {
-          gsap.fromTo(statusBar,
-            { y: 20, opacity: 0 },
-            { y: 0, opacity: 1, duration: 0.3, ease: 'power2.out', delay: 0.2 }
-          );
-        }
-      }
-    }, []);
-
-    // ---- Animation: 切换聊天目标（只在 target 真正改变时触发一次） ----
-    useEffect(function () {
-      if (!currentTarget) return;
-      if (prevTargetRef.current === currentTarget) return;
-      prevTargetRef.current = currentTarget;
-
-      if (typeof gsap !== 'undefined') {
-        // 先杀掉元素上所有 GSAP 动画，防止冲突
-        if (headerRef.current) {
-          gsap.killTweensOf(headerRef.current);
-          gsap.fromTo(headerRef.current,
-            { y: -10, opacity: 0 },
-            { y: 0, opacity: 1, duration: 0.3, ease: 'power2.out' }
-          );
-        }
-        if (inputRef.current) {
-          gsap.killTweensOf(inputRef.current);
-          gsap.fromTo(inputRef.current,
-            { y: 10, opacity: 0 },
-            { y: 0, opacity: 1, duration: 0.3, ease: 'power2.out', delay: 0.1 }
-          );
-        }
-      }
-    }, [currentTarget]);
-
-    // ---- Animation: 欢迎界面 ----
-    useEffect(function () {
-      if (!currentTarget && welcomeRef.current && typeof gsap !== 'undefined') {
-        gsap.fromTo(welcomeRef.current,
-          { scale: 0.95, opacity: 0 },
-          { scale: 1, opacity: 1, duration: 0.5, ease: 'power3.out' }
-        );
-      }
-    }, [currentTarget]);
+    const [onlineUsers, setOnlineUsers] = useState(initialOnlineUsers);
+    const [groups, setGroups] = useState(initialGroups);
+    const [availableGroups, setAvailableGroups] = useState(initialAvailableGroups);
+    const [currentTarget, setCurrentTarget] = useState(null);
+    const [currentTargetId, setCurrentTargetId] = useState(null);
+    const [currentChatType, setCurrentChatType] = useState('private');
+    const [connected, setConnected] = useState(initialConnected);
+    const [demoNotice, setDemoNotice] = useState(null);
 
     useEffect(function () {
       if (!demoNotice) return;
@@ -406,20 +307,6 @@
       }, duration);
       return function () { clearTimeout(timer); };
     }, [demoNotice]);
-
-    // 当前聊天的消息过滤（系统消息 + AI 消息按上下文过滤）
-    var filteredMessages = useMemo(function () {
-      if (!currentTarget) return [];
-      return messages.filter(function (m) {
-        return messageBelongsToChat(m, {
-          chatType: currentChatType,
-          targetName: currentTarget,
-          targetId: currentTargetId,
-          username: username,
-        });
-      });
-    }, [messages, currentTarget, currentTargetId, currentChatType, username]);
-
     // 挂载时主动拉取当前在线用户/群组状态（解决事件丢失问题）
     useEffect(function () {
       window.Bridge.getOnlineUsersSnapshot().then(function (data) {
@@ -583,6 +470,89 @@
       }
     }, []);
 
+    return {
+      username, onlineUsers, groups, availableGroups, connected, demoNotice,
+      currentTarget, currentTargetId, currentChatType, handleSelectTarget,
+      messages, setMessages, unreadCounts, lastMsgTimes,
+    };
+  }
+
+  function useChatAnimations(currentTarget) {
+    // Refs for GSAP animations
+    var chatMainRef = useRef(null);
+    var sidebarRef = useRef(null);
+    var headerRef = useRef(null);
+    var inputRef = useRef(null);
+    var welcomeRef = useRef(null);
+    var prevTargetRef = useRef(null);
+
+    // ---- Animation: 页面入场 ----
+    useEffect(function () {
+      if (typeof gsap !== 'undefined') {
+        // 侧边栏从左侧滑入
+        if (sidebarRef.current) {
+          gsap.fromTo(sidebarRef.current,
+            { x: -30, opacity: 0 },
+            { x: 0, opacity: 1, duration: 0.5, ease: 'power3.out' }
+          );
+        }
+        // 主内容区淡入
+        if (chatMainRef.current) {
+          gsap.fromTo(chatMainRef.current,
+            { opacity: 0, y: 10 },
+            { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out', delay: 0.1 }
+          );
+        }
+        // 状态栏从下方滑入
+        var statusBar = document.querySelector('.status-bar');
+        if (statusBar) {
+          gsap.fromTo(statusBar,
+            { y: 20, opacity: 0 },
+            { y: 0, opacity: 1, duration: 0.3, ease: 'power2.out', delay: 0.2 }
+          );
+        }
+      }
+    }, []);
+
+    // ---- Animation: 切换聊天目标（只在 target 真正改变时触发一次） ----
+    useEffect(function () {
+      if (!currentTarget) return;
+      if (prevTargetRef.current === currentTarget) return;
+      prevTargetRef.current = currentTarget;
+
+      if (typeof gsap !== 'undefined') {
+        // 先杀掉元素上所有 GSAP 动画，防止冲突
+        if (headerRef.current) {
+          gsap.killTweensOf(headerRef.current);
+          gsap.fromTo(headerRef.current,
+            { y: -10, opacity: 0 },
+            { y: 0, opacity: 1, duration: 0.3, ease: 'power2.out' }
+          );
+        }
+        if (inputRef.current) {
+          gsap.killTweensOf(inputRef.current);
+          gsap.fromTo(inputRef.current,
+            { y: 10, opacity: 0 },
+            { y: 0, opacity: 1, duration: 0.3, ease: 'power2.out', delay: 0.1 }
+          );
+        }
+      }
+    }, [currentTarget]);
+
+    // ---- Animation: 欢迎界面 ----
+    useEffect(function () {
+      if (!currentTarget && welcomeRef.current && typeof gsap !== 'undefined') {
+        gsap.fromTo(welcomeRef.current,
+          { scale: 0.95, opacity: 0 },
+          { scale: 1, opacity: 1, duration: 0.5, ease: 'power3.out' }
+        );
+      }
+    }, [currentTarget]);
+    return {chatMainRef, sidebarRef, headerRef, inputRef, welcomeRef};
+  }
+
+  function useCompose({username, currentChatType, currentTarget, currentTargetId, messages, setMessages}) {
+    const [showAiDialog, setShowAiDialog] = useState(false);
     // 发送消息（包含 AI 聊天路由）
     var handleSend = useCallback(function (content) {
       if (currentChatType === 'ai') {
@@ -673,7 +643,33 @@
         console.warn('File upload error:', err);
       });
     }, [currentChatType, currentTarget, currentTargetId]);
+    return {showAiDialog, setShowAiDialog, handleAI, handleSend, handleFile};
+  }
 
+  function useGroupDialog(availableGroups, groups) {
+    const [showGroupDialog, setShowGroupDialog] = useState(false);
+    const [groupDialogType, setGroupDialogType] = useState('create');
+    const [groupDialogValue, setGroupDialogValue] = useState('');
+    const [groupDialogTitle, setGroupDialogTitle] = useState('');
+
+    var joinGroupOptions = useMemo(function () {
+      return Object.keys(availableGroups).map(function (gid) {
+        var item = availableGroups[gid] || {};
+        return {
+          id: gid,
+          name: item.name || ('Group #' + gid),
+          joined: Boolean(item.joined || Object.prototype.hasOwnProperty.call(groups, gid)),
+        };
+      }).filter(function (item) {
+        return !item.joined;
+      });
+    }, [availableGroups, groups]);
+
+    var leaveGroupOptions = useMemo(function () {
+      return Object.keys(groups).map(function (gid) {
+        return { id: gid, name: groups[gid] || ('Group #' + gid) };
+      });
+    }, [groups]);
     // 群组操作
     var handleGroupCreate = useCallback(function () {
       setGroupDialogType('create');
@@ -706,6 +702,38 @@
       }
       setShowGroupDialog(false);
     }, [groupDialogType, groupDialogValue]);
+    return {
+      showGroupDialog, setShowGroupDialog, groupDialogTitle, groupDialogType,
+      groupDialogValue, setGroupDialogValue, joinGroupOptions, leaveGroupOptions,
+      handleGroupCreate, handleGroupJoin, handleGroupLeave, handleGroupSubmit,
+    };
+  }
+
+  function ChatLayout(props) {
+    const session = useChatSession(props);
+    const {username, onlineUsers, groups, availableGroups, connected, demoNotice,
+      currentTarget, currentTargetId, currentChatType, handleSelectTarget,
+      messages, unreadCounts, lastMsgTimes} = session;
+    const {chatMainRef, sidebarRef, headerRef, inputRef, welcomeRef} = useChatAnimations(currentTarget);
+    const {showAiDialog, setShowAiDialog, handleAI, handleSend, handleFile} = useCompose(session);
+    const {showGroupDialog, setShowGroupDialog, groupDialogTitle, groupDialogType,
+      groupDialogValue, setGroupDialogValue, joinGroupOptions, leaveGroupOptions,
+      handleGroupCreate, handleGroupJoin, handleGroupLeave, handleGroupSubmit} =
+      useGroupDialog(availableGroups, groups);
+    const [contextMenu, setContextMenu] = useState(null);
+    const [searchQuery, setSearchQuery] = useState('');
+    // 当前聊天的消息过滤（系统消息 + AI 消息按上下文过滤）
+    var filteredMessages = useMemo(function () {
+      if (!currentTarget) return [];
+      return messages.filter(function (m) {
+        return messageBelongsToChat(m, {
+          chatType: currentChatType,
+          targetName: currentTarget,
+          targetId: currentTargetId,
+          username: username,
+        });
+      });
+    }, [messages, currentTarget, currentTargetId, currentChatType, username]);
 
     // 撤回消息
     var handleRecall = useCallback(function (msgId) {
