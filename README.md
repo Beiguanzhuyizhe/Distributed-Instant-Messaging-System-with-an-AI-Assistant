@@ -12,10 +12,12 @@
 - 服务端中继文件传输
 - `@AI` 智能助手：支持 BigModel / DashScope OpenAI-compatible 接口
 - 关键词内容审核
-- CLI 与 tkinter GUI 两种客户端
+- prompt_toolkit 命令行与 pywebview + React 桌面客户端
 - 协议、数据库、内容审核、AI、文件传输、集成和压力测试脚本
 
 ## 环境准备
+
+请保留整个仓库结构，服务端和客户端都依赖 [shared/protocol.py](shared/protocol.py)。在项目根目录使用 Python 3.10 或更高版本。桌面窗口使用 pywebview，在 Windows 上需要 WebView2 运行时。React 18 和 GSAP 3 由页面从 unpkg 加载。仅运行命令行客户端时无需浏览器资源。
 
 ```bash
 python -m pip install -r requirements.txt
@@ -68,13 +70,15 @@ $env:AI_MODEL="your-model"
 
 ## 测试
 
-单元测试：
+在项目根目录运行自动化测试。pytest 会在本机回环地址和随机端口启动临时服务端，验证完整通信和停机。两个网页测试使用 Node.js 内置模块，无需安装 npm 包。
 
 ```bash
-python -m pytest
+python -m pytest -q tests
+node tests/test_web_chat_routing.js
+node tests/test_chat_events.js
 ```
 
-集成测试需先启动服务端：
+如需单独验证已启动的服务端，可使用以下脚本。默认地址为 `127.0.0.1:8888`，可用 `IM_TEST_PORT` 覆盖端口。脚本会创建测试账号和群组。
 
 ```bash
 python tests/run_integration_tests.py
@@ -90,6 +94,8 @@ python tests/stress_test.py --clients 100 --concurrency 50 --messages 3
 最终本机复现结果见 `docs/test_report.md`。
 
 ## 文档入口
+
+- [代码结构与消息流程](structure.md)
 
 课程提交文档清单见 `docs/submission_checklist.md`，其中按作业要求对应到：
 

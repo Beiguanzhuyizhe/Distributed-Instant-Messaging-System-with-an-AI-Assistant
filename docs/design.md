@@ -26,7 +26,7 @@ flowchart LR
 |                         Client (TCP)                              |
 |  +----------+  +--------+  +-------+  +--------+  +-----------+  |
 |  |  GUI     |  |  CLI   |  | Crypto|  |  P2P   |  | MsgStore  |  |
-|  | (tkinter)|  | (rich) |  |(E2EE) |  |(UDP)   |  | (JSON)    |  |
+|  | (WebView)|  | (CLI)  |  |(E2EE) |  |(UDP)   |  | (JSON)    |  |
 |  +----+-----+  +----+---+  +---+---+  +---+----+  +-----+-----+  |
 |       |             |           |           |            |        |
 |       +------+------+-----------+-----------+------------+        |
@@ -90,16 +90,17 @@ flowchart LR
 | 模块 | 文件 | 职责 |
 |------|------|------|
 | TCP Server Core | `server/tcp_server.py` | asyncio 事件循环、连接管理、消息派发 |
-| Protocol | `server/protocol.py` | 二进制协议编解码、粘包处理、Connection 封装 |
+| Protocol | `shared/protocol.py` | 二进制协议编解码、粘包处理、Connection 封装 |
 | Config | `server/config.py` | 配置项（网络、心跳、AI、文件、DB） |
 | Database | `server/database.py` | SQLite 存储：用户/群组/消息/文件传输 |
 | User Manager | `server/user_manager.py` | 用户注册、登录、在线状态管理 |
 | Group Manager | `server/group_manager.py` | 群组创建、加入、退出、成员查询 |
 | Message Router | `server/message_router.py` | 私聊/群聊消息存储与转发、在线状态广播 |
 | Message History | `server/message_history.py` | 历史消息查询、分页 |
-| Message Recall | `server/message_recall.py` | 消息撤回（2 分钟窗口） |
+| Message Recall | `server/message_history.py` | 当前撤回入口按服务端 UUID 校验消息与时间窗口 |
 | Heartbeat | `server/heartbeat.py` | 心跳超时检测、自动清理离线连接 |
 | File Transfer | `server/file_transfer.py` | 文件中继存储与分块传输 |
+| AI Chat | `server/ai_chat.py` | 成员校验、上下文选取、说话人前缀清理 |
 | AI Service | `server/ai_service.py` | @AI 智能回复（默认智谱 BigModel，兼容 DashScope/OpenAI 格式接口） |
 | Content Moderator | `server/content_moderator.py` | 内容审核（Aho-Corasick 关键词匹配） |
 | P2P Helper | `server/p2p_helper.py` | P2P 打洞协助、地址交换 |
@@ -139,10 +140,13 @@ flowchart LR
 |------|------|------|
 | Entry | `client/main.py` | CLI 参数解析、选择 GUI/CLI 模式 |
 | Connection | `client/connection.py` | 阻塞 socket + 后台线程，心跳/重连 |
-| Protocol | `client/protocol.py` | 与服务端一致的协议编解码 |
+| Protocol | `client/protocol.py` | 转出 `shared/protocol.py` 的公共符号 |
 | Message Handler | `client/message_handler.py` | 消息分发 + 快捷发送方法 |
-| GUI | `client/gui.py` | tkinter 图形界面 |
-| CLI | `client/cli.py` | rich 命令行界面 |
+| GUI | `client/gui.py` | pywebview 窗口与 React 页面 |
+| Outgoing Messages | `client/outgoing_messages.py` | 两种界面共用的文本发送和确认状态 |
+| Web Bridge | `client/web_bridge.py` | Python 与 React 之间的调用和事件 |
+| Demo | `client/demo.py` | 三角色演示和同步标记 |
+| CLI | `client/cli.py` | prompt_toolkit 命令行界面 |
 | Message Store | `client/message_store.py` | JSON 本地消息持久化 |
 | Crypto | `client/crypto.py` | RSA-2048 + AES-256-GCM 端到端加密 |
 | P2P | `client/p2p.py` | 实验性 UDP 打洞与 P2P 文件传输代码 |
@@ -434,5 +438,5 @@ python -m client.main --gui
 ## 14. 参考文档
 
 - [通信协议文档](protocol.md) — 完整的消息格式定义
-- `server/protocol.py` — 协议编解码实现
+- `shared/protocol.py` — 协议编解码实现
 - `server/database.py` — 数据库 Schema 定义

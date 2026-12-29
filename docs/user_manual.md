@@ -9,7 +9,7 @@
 - **网络**: TCP（文字/控制消息、服务端中继文件传输）+ UDP（实验性 P2P）
 - **数据库**: SQLite（服务端持久化）/ JSON（客户端本地存储）
 - **AI**: BigModel 优先，兼容 DashScope OpenAI-compatible 接口
-- **界面**: CLI (rich) + GUI (tkinter) 双模
+- **界面**: CLI (prompt_toolkit) + GUI (pywebview、React) 双模
 
 ---
 
@@ -220,7 +220,7 @@ $env:DASHSCOPE_API_KEY="your_api_key_here"
 | 退出群后仍不能发送 | 当前账号已不是群成员 | 重新加入群组后再发送 |
 | 左上角显示 Offline | 服务端断开或正在重连 | 启动服务端，等待客户端自动恢复 Online |
 | P2P 传输失败 | NAT/防火墙/局域网隔离 | 使用默认服务端中继文件传输 |
-| GUI 界面无法启动 | tkinter 未安装 | `pip install tk`（Linux 需额外安装） |
+| GUI 界面无法启动 | 桌面依赖缺失或资源加载失败 | 检查 pywebview、Windows WebView2 运行时和 unpkg 网络连接 |
 
 ---
 
