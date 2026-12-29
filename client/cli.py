@@ -18,6 +18,7 @@ from prompt_toolkit.history import InMemoryHistory
 from prompt_toolkit.formatted_text import HTML
 
 from protocol import MessageType
+from outgoing_messages import OutgoingMessages
 from connection import ChatConnection
 from message_handler import MessageHandler
 from message_store import MessageStore
@@ -80,8 +81,7 @@ class ChatCLI:
         self._login_ok = False
         self._register_ok = False
         self._auth_message = ""
-        self._pending_acks: dict[int, dict] = {}
-        self._last_sent_msg_id: Optional[str] = None
+        self._outgoing = OutgoingMessages()
 
         self._msg_lock = threading.Lock()
 
@@ -160,12 +160,6 @@ class ChatCLI:
                 f'{_html(content)}'
             ))
 
-    def _remember_pending(self, send_result: dict, msg: dict):
-        """记录待 ACK 的本地消息，等服务端返回 UUID msg_id 后再回写。"""
-        seq = send_result.get("seq") if send_result else None
-        if seq is not None:
-            self._pending_acks[seq] = msg
-
     def _append_and_store(self, msg: dict):
         """同时写入内存消息列表和本地 JSON 历史。"""
         with self._msg_lock:
@@ -174,39 +168,13 @@ class ChatCLI:
             self.store.add_message(self._username, msg)
 
     def _apply_message_ack(self, seq: int, payload: dict):
-        """用服务端 ACK 更新本地消息 ID，保证 /recall 使用真实 UUID。"""
-        msg = self._pending_acks.pop(seq, None)
-        if not msg:
+        msg = self._outgoing.confirm(seq, payload, self._username, getattr(self, "store", None))
+        if msg is None:
             return
-        local_msg_id = str(msg.get("local_msg_id", msg.get("msg_id", "")))
-        msg["status"] = payload.get("status", "ack")
-        if payload.get("timestamp"):
-            msg["timestamp"] = payload["timestamp"]
-        server_msg_id = str(payload.get("msg_id", "") or "")
-        if not server_msg_id:
-            if self._username:
-                self.store.update_message_status(
-                    self._username, local_msg_id, msg["status"],
-                )
-            if payload.get("error"):
-                self._print(
-                    "system", _fmt_time(_now()), "",
-                    f"Message rejected: {payload['error']}",
-                )
-            return
-        msg["server_msg_id"] = server_msg_id
-        msg["msg_id"] = server_msg_id
-        self._last_sent_msg_id = server_msg_id
-        if self._username:
-            self.store.update_message_id(
-                self._username, local_msg_id, server_msg_id,
-                timestamp=msg.get("timestamp"), status=msg.get("status", ""),
-            )
-        if server_msg_id:
-            self._print(
-                "system", _fmt_time(_now()), "",
-                f"Message confirmed: {server_msg_id}",
-            )
+        if msg.get("server_msg_id"):
+            self._print("system", _fmt_time(_now()), "", f"Message confirmed: {msg['msg_id']}")
+        elif payload.get("error"):
+            self._print("system", _fmt_time(_now()), "", f"Message rejected: {payload['error']}")
 
     def _mark_recalled(self, msg_id: str):
         """将内存和本地历史里的消息标记为已撤回。"""
@@ -820,18 +788,10 @@ class ChatCLI:
         if not target_id:
             self._print("system", _fmt_time(_now()), "", f"User '{target}' not online")
             return
-        result = self.handler.send_private_msg(self._user_id, target_id, content)
-        ts = _fmt_time(_now())
-        self._print("private", ts, self._username or "You", content)
-        local_msg_id = str(result.get("client_msg_id", "")) if result else ""
-        msg = {"type": "private", "sender": self._username or "You",
-               "receiver": target, "receiver_id": target_id, "target_id": target_id,
-               "content": content, "local_msg_id": local_msg_id,
-               "msg_id": local_msg_id, "timestamp": _now(),
-               "status": "pending", "from_id": self._user_id}
-        self._with_chat_context(msg, "private", target_id)
-        self._append_and_store(msg)
-        self._remember_pending(result, msg)
+        return self._outgoing.send(
+            self.handler, "private", self._user_id, self._username, target_id, content,
+            target, self._append_and_store, self._show_sent,
+        )
 
     def _send_group(self, gid: int, content: str):
         if not self._user_id:
@@ -839,19 +799,14 @@ class ChatCLI:
         if self._groups and str(gid) not in self._groups:
             self._print("system", _fmt_time(_now()), "", f"You are not in group {gid}. Use /join <group_id> first.")
             return
-        result = self.handler.send_group_msg(self._user_id, gid, content)
-        ts = _fmt_time(_now())
-        gname = self._groups.get(str(gid), str(gid))
-        self._print("group", ts, self._username or "You", content, extra=f"@{gname}")
-        local_msg_id = str(result.get("client_msg_id", "")) if result else ""
-        msg = {"type": "group", "group_id": str(gid), "target_id": str(gid),
-               "group_name": gname, "sender": self._username or "You",
-               "content": content, "local_msg_id": local_msg_id,
-               "msg_id": local_msg_id, "timestamp": _now(),
-               "status": "pending", "from_id": self._user_id}
-        self._with_chat_context(msg, "group", gid)
-        self._append_and_store(msg)
-        self._remember_pending(result, msg)
+        return self._outgoing.send(
+            self.handler, "group", self._user_id, self._username, gid, content,
+            self._groups.get(str(gid), str(gid)), self._append_and_store, self._show_sent,
+        )
+
+    def _show_sent(self, msg):
+        extra = f"@{msg['group_name']}" if msg["type"] == "group" else ""
+        self._print(msg["type"], _fmt_time(msg["timestamp"]), msg["sender"], msg["content"], extra=extra)
 
     def _send_file(self, target: str, filepath: str):
         if not os.path.exists(filepath):

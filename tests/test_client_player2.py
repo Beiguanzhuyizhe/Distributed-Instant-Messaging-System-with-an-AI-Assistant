@@ -6,6 +6,7 @@ Player2 客户端功能回归测试。
 """
 
 from client.message_handler import MessageHandler
+from client.outgoing_messages import OutgoingMessages
 from client.protocol import MessageType
 from client.cli import ChatCLI
 from client.gui import ChatGUI
@@ -269,12 +270,11 @@ def test_cli_online_users_broadcast_refreshes_available_groups():
 
 def test_cli_ack_updates_pending_message_to_server_uuid():
     cli = ChatCLI.__new__(ChatCLI)
-    cli._pending_acks = {}
-    cli._last_sent_msg_id = None
+    cli._outgoing = OutgoingMessages()
     cli._username = None
     cli._print = lambda *args, **kwargs: None
     msg = {"local_msg_id": "101", "msg_id": "101", "status": "pending"}
-    cli._pending_acks[7] = msg
+    cli._outgoing.pending[7] = msg
 
     cli._apply_message_ack(7, {
         "msg_id": "6f1b1e8d-9c84-4e6f-9d8c-123456789abc",
@@ -285,25 +285,24 @@ def test_cli_ack_updates_pending_message_to_server_uuid():
     assert msg["msg_id"] == "6f1b1e8d-9c84-4e6f-9d8c-123456789abc"
     assert msg["server_msg_id"] == "6f1b1e8d-9c84-4e6f-9d8c-123456789abc"
     assert msg["status"] == "delivered"
-    assert cli._last_sent_msg_id == "6f1b1e8d-9c84-4e6f-9d8c-123456789abc"
-    assert cli._pending_acks == {}
+    assert cli._outgoing.last_id == "6f1b1e8d-9c84-4e6f-9d8c-123456789abc"
+    assert cli._outgoing.pending == {}
 
 
 def test_cli_ack_without_server_msg_id_does_not_create_recallable_id():
     cli = ChatCLI.__new__(ChatCLI)
-    cli._pending_acks = {}
-    cli._last_sent_msg_id = None
+    cli._outgoing = OutgoingMessages()
     cli._username = None
     msg = {"local_msg_id": "101", "msg_id": "101", "status": "pending"}
-    cli._pending_acks[7] = msg
+    cli._outgoing.pending[7] = msg
 
     cli._apply_message_ack(7, {"msg_id": "", "timestamp": 0, "status": "rejected"})
 
     assert msg["msg_id"] == "101"
     assert msg["status"] == "rejected"
     assert "server_msg_id" not in msg
-    assert cli._last_sent_msg_id is None
-    assert cli._pending_acks == {}
+    assert cli._outgoing.last_id is None
+    assert cli._outgoing.pending == {}
 
 
 def test_cli_send_file_uses_string_file_id():
@@ -350,7 +349,7 @@ def test_cli_private_messages_use_stable_peer_context():
     cli._username = "alice"
     captured = []
     cli._append_and_store = captured.append
-    cli._pending_acks = {}
+    cli._outgoing = OutgoingMessages()
 
     cli._send_private("bob", "hello bob")
     cli._send_private("carol", "hello carol")
@@ -461,10 +460,9 @@ def test_web_bridge_private_messages_use_stable_peer_context():
     bridge._user_id = 1
     bridge._username = "alice"
     bridge._messages = []
-    bridge._pending_acks = {}
+    bridge._outgoing = OutgoingMessages()
     captured = []
     bridge._append_and_store = captured.append
-    bridge._remember_pending = lambda result, msg: None
     bridge._push_msg = lambda msg: None
 
     result = bridge.send_private_msg(3, "hello carol")
@@ -592,7 +590,8 @@ def test_web_bridge_history_formats_private_messages_for_requested_peer():
 
 def test_web_bridge_rejected_ack_updates_pending_status():
     bridge = WebBridge.__new__(WebBridge)
-    bridge._pending_acks = {
+    bridge._outgoing = OutgoingMessages()
+    bridge._outgoing.pending = {
         7: {
             "local_msg_id": "local-7",
             "msg_id": "local-7",
@@ -614,7 +613,7 @@ def test_web_bridge_rejected_ack_updates_pending_status():
         "error": "不能给自己发送私聊",
     })
 
-    assert bridge._pending_acks == {}
+    assert bridge._outgoing.pending == {}
     assert bridge.store.status_updates == [("alice", "local-7", "rejected")]
     assert events[-2][0] == "new_message"
     assert "不能给自己发送私聊" in events[-2][1]["content"]
@@ -632,7 +631,8 @@ def test_web_bridge_rejected_ack_updates_pending_status():
 
 def test_web_bridge_rejected_ack_uses_original_chat_context():
     bridge = WebBridge.__new__(WebBridge)
-    bridge._pending_acks = {
+    bridge._outgoing = OutgoingMessages()
+    bridge._outgoing.pending = {
         7: {
             "local_msg_id": "local-7",
             "msg_id": "local-7",

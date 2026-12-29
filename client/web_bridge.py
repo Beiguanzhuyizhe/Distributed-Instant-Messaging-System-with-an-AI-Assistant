@@ -17,6 +17,7 @@ import uuid
 import webview
 
 from protocol import MessageType
+from outgoing_messages import OutgoingMessages
 
 
 def _now() -> int:
@@ -49,8 +50,7 @@ class WebBridge:
         self._current_target = None
         self._current_target_id = None
         self._chat_type = "private"
-        self._pending_acks = {}
-        self._last_sent_msg_id = None
+        self._outgoing = OutgoingMessages()
         self._dl_state = {}
         self._pending_ai_context = {}
         self._pending_recall_context = None
@@ -165,11 +165,6 @@ class WebBridge:
         if self._username:
             self.store.add_message(self._username, msg)
 
-    def _remember_pending(self, send_result: dict, msg: dict):
-        seq = send_result.get("seq") if send_result else None
-        if seq is not None:
-            self._pending_acks[seq] = msg
-
     def _context_from_message(self, msg: dict) -> dict:
         context = {}
         for key in ("related_type", "related_target", "chat_key", "group_id"):
@@ -179,51 +174,24 @@ class WebBridge:
         return context or self._current_chat_context()
 
     def _apply_message_ack(self, seq: int, payload: dict):
-        msg = self._pending_acks.pop(seq, None)
-        if not msg:
+        msg = self._outgoing.confirm(seq, payload, self._username, getattr(self, "store", None))
+        if msg is None:
             return
-        local_msg_id = str(msg.get("local_msg_id", msg.get("msg_id", "")))
-        msg["status"] = payload.get("status", "ack")
-        if payload.get("timestamp"):
-            msg["timestamp"] = payload["timestamp"]
-        server_msg_id = str(payload.get("msg_id", "") or "")
-        if not server_msg_id:
-            if self._username:
-                self.store.update_message_status(
-                    self._username, local_msg_id, msg["status"],
-                )
-            ack_event = {
-                "local_msg_id": local_msg_id,
-                "msg_id": local_msg_id,
-                "timestamp": msg.get("timestamp", _now()),
-                "status": msg["status"],
-            }
-            if payload.get("error"):
-                ack_event["error"] = payload["error"]
-                system_msg = {
-                    "type": "system",
-                    "content": f"Message rejected: {payload['error']}",
-                    "timestamp": _now(),
-                }
-                system_msg.update(self._context_from_message(msg))
-                self._push_msg(system_msg)
-            self._push("message_acked", ack_event)
-            return
-        old_msg_id = str(msg.get("msg_id", ""))
-        msg["server_msg_id"] = server_msg_id
-        msg["msg_id"] = server_msg_id
-        self._last_sent_msg_id = server_msg_id
-        if self._username:
-            self.store.update_message_id(
-                self._username, local_msg_id, server_msg_id,
-                timestamp=msg.get("timestamp"), status=msg.get("status", ""),
-            )
-        # 通知 JS 消息已确认（更新 msg_id 和 status）
-        self._push("message_acked", {
-            "local_msg_id": old_msg_id or local_msg_id,
-            "msg_id": server_msg_id,
+        local_id = msg["local_msg_id"]
+        event = {
+            "local_msg_id": local_id, "msg_id": msg["msg_id"],
             "timestamp": msg.get("timestamp", _now()),
-        })
+        }
+        if not msg.get("server_msg_id"):
+            event["status"] = msg["status"]
+            if payload.get("error"):
+                event["error"] = payload["error"]
+                self._push_msg({
+                    "type": "system", "timestamp": _now(),
+                    "content": f"Message rejected: {payload['error']}",
+                    **self._context_from_message(msg),
+                })
+        self._push("message_acked", event)
 
     def _mark_recalled(self, msg_id: str):
         target = str(msg_id)
@@ -715,20 +683,10 @@ class WebBridge:
             return {"ok": False, "error": "Not logged in"}
         if not self._connected_or_warn():
             return {"ok": False, "error": "Disconnected"}
-        result = self.handler.send_private_msg(self._user_id, target_id, content)
-        local_msg_id = str(result.get("client_msg_id", "")) if result else ""
-        msg = {
-            "type": "private", "sender": self._username or "You",
-            "receiver": None, "receiver_id": target_id, "target_id": target_id,
-            "content": content, "local_msg_id": local_msg_id,
-            "msg_id": local_msg_id, "timestamp": _now(),
-            "status": "pending", "from_id": self._user_id,
-        }
-        self._with_chat_context(msg, "private", target_id)
-        self._append_and_store(msg)
-        self._remember_pending(result, msg)
-        self._push_msg(msg)
-        return {"ok": True, "msg": msg}
+        return self._outgoing.send(
+            self.handler, "private", self._user_id, self._username, target_id, content,
+            None, self._append_and_store, self._push_msg,
+        )
 
     def send_group_msg(self, group_id: int, content: str) -> dict:
         """JS 调用：发送群聊消息"""
@@ -736,22 +694,10 @@ class WebBridge:
             return {"ok": False, "error": "Not logged in"}
         if not self._connected_or_warn():
             return {"ok": False, "error": "Disconnected"}
-        result = self.handler.send_group_msg(self._user_id or 0, group_id, content)
-        local_msg_id = str(result.get("client_msg_id", "")) if result else ""
-        gid = str(group_id)
-        msg = {
-            "type": "group", "group_id": gid,
-            "group_name": self._groups.get(gid, f"Group#{gid}"),
-            "sender": self._username or "You", "content": content,
-            "local_msg_id": local_msg_id, "msg_id": local_msg_id,
-            "timestamp": _now(), "status": "pending",
-            "from_id": self._user_id, "target_id": gid,
-        }
-        self._with_chat_context(msg, "group", gid)
-        self._append_and_store(msg)
-        self._remember_pending(result, msg)
-        self._push_msg(msg)
-        return {"ok": True, "msg": msg}
+        return self._outgoing.send(
+            self.handler, "group", self._user_id, self._username, group_id, content,
+            self._groups.get(str(group_id), f"Group#{group_id}"), self._append_and_store, self._push_msg,
+        )
 
     def send_ai_query(self, query: str, group_id: int = 0, context_msgs=None) -> dict:
         """JS 调用：发送 AI 查询"""

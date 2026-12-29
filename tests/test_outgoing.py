@@ -53,4 +53,4 @@ def test_round_trip(adapter, group):
     ack(adapter, call, "duplicate")
     assert adapter._messages[0]["msg_id"] == "uuid-1"
     assert adapter.store.get_messages("alice")[0]["msg_id"] == "uuid-1"
-    assert not adapter._pending_acks
+    assert not adapter._outgoing.pending
