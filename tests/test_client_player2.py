@@ -342,7 +342,7 @@ def test_gui_private_history_resolves_selected_user_id():
 
 def test_cli_private_messages_use_stable_peer_context():
     cli = ChatCLI.__new__(ChatCLI)
-    cli.handler = DummyHandler()
+    cli.handler = MessageHandler(DummyConnection())
     cli._print = lambda *args, **kwargs: None
     cli._online_users = {"bob": 2, "carol": 3}
     cli._user_id = 1
@@ -456,7 +456,7 @@ def test_cli_ai_response_uses_server_group_context_not_current_private_chat():
 def test_web_bridge_private_messages_use_stable_peer_context():
     bridge = WebBridge.__new__(WebBridge)
     bridge.conn = DummyConnection()
-    bridge.handler = DummyHandler()
+    bridge.handler = MessageHandler(DummyConnection())
     bridge._user_id = 1
     bridge._username = "alice"
     bridge._messages = []

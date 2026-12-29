@@ -161,9 +161,15 @@ class WebBridge:
     # =============================================================
 
     def _append_and_store(self, msg: dict):
-        self._messages.append(msg)
         if self._username:
             self.store.add_message(self._username, msg)
+        self._messages.append(msg)
+
+    def _send_error(self, msg, error):
+        self._push_msg({
+            "type": "system", "timestamp": _now(), "content": error,
+            **self._context_from_message(msg),
+        })
 
     def _context_from_message(self, msg: dict) -> dict:
         context = {}
@@ -186,11 +192,8 @@ class WebBridge:
             event["status"] = msg["status"]
             if payload.get("error"):
                 event["error"] = payload["error"]
-                self._push_msg({
-                    "type": "system", "timestamp": _now(),
-                    "content": f"Message rejected: {payload['error']}",
-                    **self._context_from_message(msg),
-                })
+                prefix = "Message rejected: " if msg["status"] == "rejected" else ""
+                self._send_error(msg, prefix + payload["error"])
         self._push("message_acked", event)
 
     def _mark_recalled(self, msg_id: str):
@@ -645,6 +648,7 @@ class WebBridge:
         self._dl_state.pop(file_id, None)
 
     def _on_disconnected(self):
+        self._outgoing.disconnected(self._apply_message_ack)
         self._push("connection_status", {"status": "disconnected"})
         self._push_demo_notice("连接已断开，正在尝试自动重连", level="warning", duration_ms=4800)
         msg = {"type": "system", "content": "Disconnected from server. Reconnecting...", "timestamp": _now()}
@@ -686,6 +690,7 @@ class WebBridge:
         return self._outgoing.send(
             self.handler, "private", self._user_id, self._username, target_id, content,
             None, self._append_and_store, self._push_msg,
+            self._apply_message_ack, self._send_error,
         )
 
     def send_group_msg(self, group_id: int, content: str) -> dict:
@@ -697,6 +702,7 @@ class WebBridge:
         return self._outgoing.send(
             self.handler, "group", self._user_id, self._username, group_id, content,
             self._groups.get(str(group_id), f"Group#{group_id}"), self._append_and_store, self._push_msg,
+            self._apply_message_ack, self._send_error,
         )
 
     def send_ai_query(self, query: str, group_id: int = 0, context_msgs=None) -> dict:

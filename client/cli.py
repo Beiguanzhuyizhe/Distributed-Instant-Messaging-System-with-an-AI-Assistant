@@ -162,10 +162,13 @@ class ChatCLI:
 
     def _append_and_store(self, msg: dict):
         """同时写入内存消息列表和本地 JSON 历史。"""
-        with self._msg_lock:
-            self._messages.append(msg)
         if self._username:
             self.store.add_message(self._username, msg)
+        with self._msg_lock:
+            self._messages.append(msg)
+
+    def _send_error(self, msg, error):
+        self._print("system", _fmt_time(_now()), "", error)
 
     def _apply_message_ack(self, seq: int, payload: dict):
         msg = self._outgoing.confirm(seq, payload, self._username, getattr(self, "store", None))
@@ -174,7 +177,8 @@ class ChatCLI:
         if msg.get("server_msg_id"):
             self._print("system", _fmt_time(_now()), "", f"Message confirmed: {msg['msg_id']}")
         elif payload.get("error"):
-            self._print("system", _fmt_time(_now()), "", f"Message rejected: {payload['error']}")
+            prefix = "Message rejected: " if msg["status"] == "rejected" else ""
+            self._send_error(msg, prefix + payload["error"])
 
     def _mark_recalled(self, msg_id: str):
         """将内存和本地历史里的消息标记为已撤回。"""
@@ -540,6 +544,7 @@ class ChatCLI:
         self._print("system", _fmt_time(_now()), "", f"Downloaded: {filename} ({filesize} bytes)")
 
     def _on_disconnected(self):
+        self._outgoing.disconnected(self._apply_message_ack)
         self._print("system", _fmt_time(_now()), "", "Disconnected. Reconnecting...")
 
     def _on_reconnected(self):
@@ -791,6 +796,7 @@ class ChatCLI:
         return self._outgoing.send(
             self.handler, "private", self._user_id, self._username, target_id, content,
             target, self._append_and_store, self._show_sent,
+            self._apply_message_ack, self._send_error,
         )
 
     def _send_group(self, gid: int, content: str):
@@ -802,6 +808,7 @@ class ChatCLI:
         return self._outgoing.send(
             self.handler, "group", self._user_id, self._username, gid, content,
             self._groups.get(str(gid), str(gid)), self._append_and_store, self._show_sent,
+            self._apply_message_ack, self._send_error,
         )
 
     def _show_sent(self, msg):

@@ -206,7 +206,8 @@ class MessageStore:
         with self._lock:
             data = self._load_user_data_unlocked(username)
             changed = False
-            for msg in data.get("messages", []):
+            # Local sequence numbers can be reused after restart.
+            for msg in reversed(data.get("messages", [])):
                 if self._match_msg_id(msg, local_msg_id):
                     msg["server_msg_id"] = str(server_msg_id)
                     msg["msg_id"] = str(server_msg_id)
@@ -227,7 +228,8 @@ class MessageStore:
         with self._lock:
             data = self._load_user_data_unlocked(username)
             changed = False
-            for msg in data.get("messages", []):
+            # Local sequence numbers can be reused after restart.
+            for msg in reversed(data.get("messages", [])):
                 if self._match_msg_id(msg, msg_id):
                     msg["status"] = status
                     changed = True

@@ -45,14 +45,15 @@ class MessageHandler:
     def next_msg_id():
         return SequenceGenerator.next()
 
-    def _send_tracked(self, msg_type, payload):
+    def _send_tracked(self, msg_type, payload, *, seq=None):
         """
         发送一条需要客户端追踪 ACK 的消息。
 
         服务端回复 ACK 时会复用这里显式传入的 seq，因此 CLI/GUI 可以用
         seq 找回本地的 pending 消息，再把服务端返回的 UUID msg_id 写回去。
         """
-        seq = self.next_msg_id()
+        if seq is None:
+            seq = self.next_msg_id()
         ok = self.connection.send_message(msg_type, payload, seq=seq)
         return {
             "ok": bool(ok),
@@ -79,7 +80,7 @@ class MessageHandler:
             make_register_payload(username, password_hash, public_key)
         )
 
-    def send_private_msg(self, from_id, to_id, content, msg_id=None):
+    def send_private_msg(self, from_id, to_id, content, msg_id=None, *, seq=None):
         from protocol import make_private_msg_payload
         client_msg_id = msg_id if msg_id is not None else self.next_msg_id()
         payload = make_private_msg_payload(
@@ -87,10 +88,10 @@ class MessageHandler:
         )
         return self._send_tracked(
             MessageType.PRIVATE_MSG,
-            payload
+            payload, seq=seq,
         )
 
-    def send_group_msg(self, from_id, group_id, content, msg_id=None):
+    def send_group_msg(self, from_id, group_id, content, msg_id=None, *, seq=None):
         from protocol import make_group_msg_payload
         client_msg_id = msg_id if msg_id is not None else self.next_msg_id()
         payload = make_group_msg_payload(
@@ -98,7 +99,7 @@ class MessageHandler:
         )
         return self._send_tracked(
             MessageType.GROUP_MSG,
-            payload
+            payload, seq=seq,
         )
 
     def send_ai_query(self, from_id, group_id, query, context=None):

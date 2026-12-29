@@ -54,3 +54,52 @@ def test_round_trip(adapter, group):
     assert adapter._messages[0]["msg_id"] == "uuid-1"
     assert adapter.store.get_messages("alice")[0]["msg_id"] == "uuid-1"
     assert not adapter._outgoing.pending
+
+
+@pytest.mark.parametrize("send_ok", [True, False])
+def test_inline_ack_wins(adapter, send_ok):
+    def inline(*args, **kwargs):
+        ack(adapter, adapter.conn.send_message.call_args)
+        return send_ok
+
+    adapter.conn.send_message.side_effect = inline
+    assert send(adapter)["ok"]
+    assert not adapter._outgoing.pending
+    assert adapter.store.get_messages("alice")[0]["msg_id"] == "uuid-1"
+    if isinstance(adapter, WebBridge):
+        assert [c.args[0] for c in adapter._push.call_args_list] == ["new_message", "message_acked"]
+
+
+def test_write_failure(adapter):
+    adapter.conn.send_message.return_value = False
+    assert not send(adapter, True)["ok"]
+    assert not adapter._outgoing.pending
+    assert adapter.store.get_messages("alice")[0]["status"] == "unconfirmed"
+    assert not adapter._outgoing.last_id
+
+
+def test_disconnect_leaves_no_pending(adapter):
+    send(adapter)
+    call = adapter.conn.send_message.call_args
+    adapter._on_disconnected()
+    ack(adapter, call)
+    assert not adapter._outgoing.pending
+    assert adapter._messages[0]["status"] == "unconfirmed"
+
+
+def test_reverse_order(adapter):
+    send(adapter)
+    send(adapter, True)
+    a, b = adapter.conn.send_message.call_args_list
+    ack(adapter, b, "group-uuid")
+    ack(adapter, a, "")
+    assert adapter._outgoing.last_id == "group-uuid"
+    assert [m["status"] for m in adapter._messages] == ["rejected", "sent"]
+
+
+def test_storage_failure_does_not_send(adapter):
+    adapter.store.add_message = Mock(side_effect=OSError("disk full"))
+    assert not send(adapter)["ok"]
+    assert not adapter._outgoing.pending
+    assert not adapter._messages
+    adapter.conn.send_message.assert_not_called()
