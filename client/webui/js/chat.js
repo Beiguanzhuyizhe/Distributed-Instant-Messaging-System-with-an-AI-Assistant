@@ -273,6 +273,29 @@
   // 主聊天组件
   // ============================================================
 
+  function fileNotice(type, data) {
+    const related = data.related_type || 'private';
+    const target = data.related_target || (type === 'file_incoming' ? String(data.from_id || '') : '');
+    const size = ' (' + (data.filesize || 0) + ' bytes)';
+    let content;
+    if (type === 'file_sent') {
+      content = 'File sent: ' + (data.filename || 'unknown') + size;
+    } else if (type === 'file_incoming') {
+      const sender = data.sender || ('User#' + (data.from_id || '?'));
+      content = 'Incoming file from ' + sender + ': ' + data.filename + size;
+    } else {
+      content = data.success
+        ? 'File saved: ' + data.filename + size + ' -> ' + (data.path || 'downloads/')
+        : 'File download failed: ' + (data.error || 'unknown error');
+    }
+    return {
+      type: 'system', content: '[System] ' + content,
+      timestamp: Math.floor(Date.now() / 1000), event_id: newEventId(type),
+      related_type: related, related_target: target,
+      chat_key: data.chat_key || makeChatKey(related, target),
+    };
+  }
+
   function useChatSession(props) {
     const username = props.username;
     var initialOnlineUsers = props.initialOnlineUsers || {};
@@ -333,36 +356,23 @@
         }));
       });
 
-      unsubs.push(window.Bridge.on('online_users', function (data) {
-        if (data.online_users) setOnlineUsers(data.online_users);
+      function syncGroups(data) {
         if (data.groups) setGroups(data.groups);
         if (data.available_groups) setAvailableGroups(data.available_groups);
-      }));
-
-      unsubs.push(window.Bridge.on('status_update', function (data) {
+      }
+      function syncUsers(data) {
         if (data.online_users) setOnlineUsers(data.online_users);
-        if (data.groups) setGroups(data.groups);
-        if (data.available_groups) setAvailableGroups(data.available_groups);
-      }));
-
-
+        syncGroups(data);
+      }
+      unsubs.push(window.Bridge.on('online_users', syncUsers));
+      unsubs.push(window.Bridge.on('status_update', syncUsers));
+      unsubs.push(window.Bridge.on('group_created', syncGroups));
+      unsubs.push(window.Bridge.on('group_joined', syncGroups));
       unsubs.push(window.Bridge.on('connection_status', function (data) {
         setConnected(data.status === 'reconnected' || data.status === 'connected');
       }));
-
-      unsubs.push(window.Bridge.on('group_created', function (data) {
-        if (data.groups) setGroups(data.groups);
-        if (data.available_groups) setAvailableGroups(data.available_groups);
-      }));
-
-      unsubs.push(window.Bridge.on('group_joined', function (data) {
-        if (data.groups) setGroups(data.groups);
-        if (data.available_groups) setAvailableGroups(data.available_groups);
-      }));
-
       unsubs.push(window.Bridge.on('group_left', function (data) {
-        if (data.groups) setGroups(data.groups);
-        if (data.available_groups) setAvailableGroups(data.available_groups);
+        syncGroups(data);
         if (data.group_id) {
           clearUnread('group:' + data.group_id, true);
         }
@@ -373,67 +383,15 @@
         }
       }));
 
-      unsubs.push(window.Bridge.on('file_sent', function (data) {
-        setMessages(function (prev) {
-          return mergeMessages(prev, [{
-            type: 'system',
-            content: '[System] File sent: ' + (data.filename || 'unknown') + ' (' + (data.filesize || 0) + ' bytes)',
-            timestamp: Math.floor(Date.now() / 1000),
-            event_id: newEventId('file-sent'),
-            related_type: data.related_type || 'private',
-            related_target: data.related_target || '',
-            chat_key: data.chat_key || makeChatKey(data.related_type || 'private', data.related_target || ''),
-          }], username);
-        });
-      }));
+      ['file_sent', 'file_download_result', 'file_incoming'].forEach(type => {
+        unsubs.push(window.Bridge.on(type, data => {
+          const notice = fileNotice(type, data);
+          setMessages(prev => mergeMessages(prev, [notice], username));
+        }));
+      });
 
-      unsubs.push(window.Bridge.on('file_download_result', function (data) {
-        setMessages(function (prev) {
-          return mergeMessages(prev, [{
-            type: 'system',
-            content: data.success
-              ? '[System] File saved: ' + data.filename + ' (' + (data.filesize || 0) + ' bytes) -> ' + (data.path || 'downloads/')
-              : '[System] File download failed: ' + (data.error || 'unknown error'),
-            timestamp: Math.floor(Date.now() / 1000),
-            event_id: newEventId('file-download'),
-            related_type: data.related_type || 'private',
-            related_target: data.related_target || '',
-            chat_key: data.chat_key || makeChatKey(data.related_type || 'private', data.related_target || ''),
-          }], username);
-        });
-      }));
-
-      unsubs.push(window.Bridge.on('file_incoming', function (data) {
-        setMessages(function (prev) {
-          return mergeMessages(prev, [{
-            type: 'system',
-            content: '[System] Incoming file from ' + (data.sender || ('User#' + (data.from_id || '?'))) + ': ' + data.filename + ' (' + (data.filesize || 0) + ' bytes)',
-            timestamp: Math.floor(Date.now() / 1000),
-            event_id: newEventId('file-incoming'),
-            related_type: data.related_type || 'private',
-            related_target: data.related_target || String(data.from_id || ''),
-            chat_key: data.chat_key || makeChatKey(data.related_type || 'private', data.related_target || String(data.from_id || '')),
-          }], username);
-        });
-      }));
-
-      unsubs.push(window.Bridge.on('demo_select_chat', function (data) {
-        var type = data.chat_type || 'private';
-        var name = data.target_name;
-        var id = data.target_id != null ? data.target_id : name;
-        setCurrentTarget(name);
-        setCurrentTargetId(id);
-        setCurrentChatType(type);
-
-        var key = type === 'group' ? 'group:' + name :
-                  type === 'ai' ? 'ai:' + name :
-                  'private:' + id;
-        clearUnread(key);
-        if (type === 'private') {
-          window.Bridge.requestHistory('private', id);
-        } else if (type === 'group') {
-          window.Bridge.requestHistory('group', parseInt(name));
-        }
+      unsubs.push(window.Bridge.on('demo_select_chat', data => {
+        selectChat(data.chat_type || 'private', data.target_name, data.target_id ?? data.target_name);
       }));
 
       unsubs.push(window.Bridge.on('demo_notice', function (data) {
@@ -450,24 +408,18 @@
       };
     }, [currentTarget, currentTargetId, currentChatType, username]);
 
-    // 选择聊天目标
-    var handleSelectTarget = useCallback(function (type, name, id) {
+    function selectChat(type, name, id) {
       setCurrentTarget(name);
       setCurrentTargetId(id);
       setCurrentChatType(type);
+      clearUnread(makeChatKey(type, type === 'private' ? id : name));
+      if (type === 'private') window.Bridge.requestHistory('private', id);
+      if (type === 'group') window.Bridge.requestHistory('group', parseInt(name));
+    }
+
+    const handleSelectTarget = useCallback(function (type, name, id) {
       window.Bridge.setCurrentTarget(name, id, type);
-      // 清除该目标的未读计数
-      var key = type === 'group' ? 'group:' + name :
-                type === 'ai' ? 'ai:' + name :
-                'private:' + id;
-      clearUnread(key);
-      if (type === 'ai') {
-        // AI 聊天：不请求服务器历史（用本地消息）
-      } else if (type === 'private') {
-        window.Bridge.requestHistory('private', id);
-      } else {
-        window.Bridge.requestHistory('group', parseInt(name));
-      }
+      selectChat(type, name, id);
     }, []);
 
     return {
