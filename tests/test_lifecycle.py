@@ -16,6 +16,11 @@ from server.tcp_server import ChatServer
 pytestmark = pytest.mark.asyncio
 
 
+async def wait_until(ready):
+    while not ready():
+        await asyncio.sleep(0.01)
+
+
 @pytest_asyncio.fixture
 async def live_server(tmp_path):
     server = ChatServer(ServerConfig(
@@ -24,11 +29,11 @@ async def live_server(tmp_path):
     ))
     task = asyncio.create_task(server.start())
     try:
-        async with asyncio.timeout(10):
-            while not server._server or not server._server.is_serving():
-                if task.done():
-                    await task
-                await asyncio.sleep(0.01)
+        await asyncio.wait_for(wait_until(
+            lambda: task.done() or (server._server and server._server.is_serving())
+        ), 10)
+        if task.done():
+            await task
         yield server, server._server.sockets[0].getsockname()[1]
     finally:
         task.cancel()
@@ -41,15 +46,11 @@ async def test_shutdown(live_server, peer):
     server, port = live_server
     if peer != "none":
         reader, writer = await asyncio.open_connection("127.0.0.1", port)
-        async with asyncio.timeout(3):
-            while not server.conn_manager.active_count:
-                await asyncio.sleep(0.01)
+        await asyncio.wait_for(wait_until(lambda: server.conn_manager.active_count), 3)
         if peer == "client":
             writer.close()
             await writer.wait_closed()
-            async with asyncio.timeout(3):
-                while server.conn_manager.active_count:
-                    await asyncio.sleep(0.01)
+            await asyncio.wait_for(wait_until(lambda: not server.conn_manager.active_count), 3)
     try:
         await asyncio.wait_for(server.stop(), 3)
         assert not server.conn_manager.active_count

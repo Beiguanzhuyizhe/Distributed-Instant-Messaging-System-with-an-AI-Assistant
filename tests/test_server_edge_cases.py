@@ -418,3 +418,20 @@ def _user_info(names):
             return None
         return {"id": user_id, "username": username}
     return inner
+
+
+@pytest.mark.asyncio
+async def test_stale_heartbeat_cleans_up_once(server):
+    from unittest.mock import AsyncMock
+    conn = DummyConnection()
+    cid = await server.conn_manager.add(conn)
+    await server.conn_manager.bind_user(cid, 4)
+    server.heartbeat._timeout = -1
+    server.user_manager.set_online_status = AsyncMock()
+    server.msg_router.broadcast_online_status = AsyncMock()
+    await server.heartbeat._check()
+    await server._cleanup_connection(cid)
+    assert conn.is_closed and conn.waited
+    assert server.conn_manager.get_by_user(4) is None
+    server.user_manager.set_online_status.assert_awaited_once_with(4, False)
+    server.msg_router.broadcast_online_status.assert_awaited_once_with(4, False)

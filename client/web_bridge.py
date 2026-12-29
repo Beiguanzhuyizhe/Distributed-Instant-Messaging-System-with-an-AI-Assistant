@@ -16,6 +16,7 @@ import uuid
 
 import webview
 
+from client.demo import DemoBridgeMixin
 from client.protocol import MessageType
 from client.outgoing_messages import OutgoingMessages
 
@@ -24,7 +25,7 @@ def _now() -> int:
     return int(time.time())
 
 
-class WebBridge:
+class WebBridge(DemoBridgeMixin):
     """Python 侧桥接：接收 JS 命令、维护状态、推送服务器事件到 JS"""
 
     AI_USERNAME = "AI Assistant"
@@ -751,71 +752,6 @@ class WebBridge:
             self._pending_ai_context[seq] = ai_context
         return {"ok": True}
 
-    def _demo_collect_ai_direct_context(self) -> list:
-        context = []
-        for msg in self._messages[-20:]:
-            if msg.get("type") == "system":
-                continue
-            if msg.get("chat_key") != self._chat_key("ai", self.AI_USERNAME):
-                continue
-            role = "assistant" if (
-                msg.get("sender") == self.AI_USERNAME or msg.get("type") == "ai"
-            ) else "user"
-            context.append({
-                "role": role,
-                "content": msg.get("content", ""),
-            })
-        return context[-10:]
-
-    def demo_send_ai_query(self, query: str, group_id: int = 0, chat_type: str | None = None, target_id=None) -> dict:
-        """录屏 demo 专用：发送 AI 请求前先补上可视化的提问过程。"""
-        if not self._user_id:
-            return {"ok": False, "error": "Not logged in"}
-
-        if (self._chat_type == "ai" or self._current_target == self.AI_USERNAME) and not group_id:
-            context_msgs = self._demo_collect_ai_direct_context()
-            result = self.send_ai_query(query, 0, context_msgs=context_msgs)
-            if not result.get("ok"):
-                return result
-            msg = {
-                "type": "private",
-                "sender": self._username or "You",
-                "receiver": self.AI_USERNAME,
-                "receiver_id": self.AI_USER_ID,
-                "target_id": self.AI_USER_ID,
-                "content": query,
-                "timestamp": _now(),
-                "status": "sent",
-            }
-            self._with_chat_context(msg, "ai", self.AI_USERNAME)
-            self._append_and_store(msg)
-            self._push_msg(msg)
-            return result
-
-        result = self.send_ai_query(query, group_id)
-        if not result.get("ok"):
-            return result
-        if group_id not in (None, 0, "0"):
-            forced_context = self._explicit_chat_context("group", group_id)
-        elif chat_type and target_id not in (None, ""):
-            forced_context = self._explicit_chat_context(chat_type, target_id)
-        else:
-            context_target = self._current_target if self._chat_type == "group" else self._current_target_id
-            forced_context = {}
-            if self._chat_type and context_target not in (None, ""):
-                forced_context = self._explicit_chat_context(self._chat_type, context_target)
-        system_msg = {
-            "type": "system",
-            "content": f'[AI] Query sent: "{query[:40]}{"..." if len(query) > 40 else ""}"',
-            "timestamp": _now(),
-        }
-        if forced_context:
-            system_msg.update(forced_context)
-            if forced_context.get("related_type") == "group":
-                system_msg["group_id"] = str(forced_context["related_target"])
-        self._push_msg(system_msg)
-        return result
-
     def request_history(self, target_type: str, target_id: int) -> dict:
         """JS 调用：请求历史消息"""
         self.handler.request_history(target_type, target_id)
@@ -930,17 +866,6 @@ class WebBridge:
         )
         return {"ok": True, "filename": filename, "filesize": filesize}
 
-    def demo_send_file(self, filepath: str, chat_type: str | None = None, target_id=None) -> dict:
-        """录屏 demo 专用：不弹文件选择框，直接发送脚本生成的测试文件。"""
-        try:
-            if not self._connected_or_warn():
-                return {"ok": False, "error": "Disconnected"}
-            if not filepath or not os.path.exists(filepath):
-                return {"ok": False, "error": "Demo file not found"}
-            return self._send_file_from_path(filepath, chat_type_override=chat_type, target_override=target_id)
-        except Exception as e:
-            return {"ok": False, "error": str(e)}
-
     def _send_file_worker(self, filepath, file_id, filesize, filename, context=None):
         chunk_size = 64 * 1024
         with open(filepath, "rb") as f:
@@ -963,16 +888,6 @@ class WebBridge:
         self._current_target = target_name
         self._current_target_id = target_id
         self._chat_type = chat_type
-        return {"ok": True}
-
-    def demo_select_chat(self, chat_type: str, target_name: str, target_id=None):
-        """录屏 demo 专用：让真实 GUI 切换到指定私聊/群聊/AI 会话。"""
-        self.set_current_target(target_name, target_id, chat_type)
-        self._push("demo_select_chat", {
-            "chat_type": chat_type,
-            "target_name": target_name,
-            "target_id": target_id,
-        })
         return {"ok": True}
 
     def get_initial_state(self) -> dict:

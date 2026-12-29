@@ -103,3 +103,13 @@ def test_storage_failure_does_not_send(adapter):
     assert not adapter._outgoing.pending
     assert not adapter._messages
     adapter.conn.send_message.assert_not_called()
+
+
+def test_restart_with_reused_sequence(adapter):
+    old = {"msg_id": "existing", "local_msg_id": "1", "server_msg_id": "existing"}
+    adapter.store.add_message("alice", old)
+    adapter.handler.next_msg_id = Mock(side_effect=[1, 2])
+    send(adapter)
+    ack(adapter, adapter.conn.send_message.call_args, "new")
+    rows = adapter.store.get_messages("alice")
+    assert [m["msg_id"] for m in rows] == ["existing", "new"]

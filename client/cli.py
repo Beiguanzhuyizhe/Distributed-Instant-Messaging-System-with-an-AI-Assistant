@@ -665,13 +665,25 @@ class ChatCLI:
         parts = text.strip().split(maxsplit=2)
         cmd = parts[0].lower()
 
-        if cmd == "/help":
+        if cmd in {"/msg", "/group", "/history", "/recall"}:
+            self._chat_command(cmd, parts)
+        elif cmd in {"/create", "/join", "/leave"}:
+            self._membership_command(cmd, parts)
+        elif cmd == "/sendfile":
+            self._file_command(parts)
+        elif cmd == "/help":
             self._show_help()
         elif cmd == "/users":
             self.handler.request_online_users()
         elif cmd == "/clear":
             pass  # 滚动式界面不需要清屏
-        elif cmd == "/msg":
+        elif cmd == "/contacts":
+            self._show_contacts()
+        else:
+            self._print("system", _fmt_time(_now()), "", f"Unknown: {cmd}. Type /help")
+
+    def _chat_command(self, cmd, parts):
+        if cmd == "/msg":
             if len(parts) >= 3:
                 target, content = parts[1], parts[2]
                 self._current_target = target
@@ -680,7 +692,34 @@ class ChatCLI:
                 self._send_private(target, content)
             else:
                 self._print("system", _fmt_time(_now()), "", "Usage: /msg <username> <content>")
-        elif cmd == "/join":
+        elif cmd == "/group":
+            if len(parts) >= 3:
+                try:
+                    gid = int(parts[1])
+                except ValueError:
+                    self._print("system", _fmt_time(_now()), "", "Usage: /group <group_id> <content>")
+                    return
+                self._current_target = str(gid)
+                self._chat_type = "group"
+                self._send_group(gid, parts[2])
+            else:
+                self._print("system", _fmt_time(_now()), "", "Usage: /group <group_id> <content>")
+        elif cmd == "/recall":
+            if len(parts) >= 2:
+                self.handler.send_recall(parts[1])
+            else:
+                self._print("system", _fmt_time(_now()), "", "Usage: /recall <msg_id>")
+        elif cmd == "/history":
+            target = parts[1] if len(parts) >= 2 else (self._current_target or "")
+            if target:
+                ttype, target_id = self._resolve_history_target(target)
+                if target_id is not None:
+                    self.handler.request_history(ttype, target_id)
+            else:
+                self._print("system", _fmt_time(_now()), "", "Usage: /history <target>")
+
+    def _membership_command(self, cmd, parts):
+        if cmd == "/join":
             if len(parts) >= 2:
                 try:
                     self.handler.group_join(int(parts[1]), self._user_id or 0)
@@ -702,40 +741,12 @@ class ChatCLI:
                     self._print("system", _fmt_time(_now()), "", "Invalid group_id")
             else:
                 self._print("system", _fmt_time(_now()), "", "Usage: /leave <group_id>")
-        elif cmd == "/group":
-            if len(parts) >= 3:
-                try:
-                    gid = int(parts[1])
-                except ValueError:
-                    self._print("system", _fmt_time(_now()), "", "Usage: /group <group_id> <content>")
-                    return
-                self._current_target = str(gid)
-                self._chat_type = "group"
-                self._send_group(gid, parts[2])
-            else:
-                self._print("system", _fmt_time(_now()), "", "Usage: /group <group_id> <content>")
-        elif cmd == "/sendfile":
-            if len(parts) >= 3:
-                self._send_file(parts[1], parts[2])
-            else:
-                self._print("system", _fmt_time(_now()), "", "Usage: /sendfile <username> <filepath>")
-        elif cmd == "/recall":
-            if len(parts) >= 2:
-                self.handler.send_recall(parts[1])
-            else:
-                self._print("system", _fmt_time(_now()), "", "Usage: /recall <msg_id>")
-        elif cmd == "/history":
-            target = parts[1] if len(parts) >= 2 else (self._current_target or "")
-            if target:
-                ttype, target_id = self._resolve_history_target(target)
-                if target_id is not None:
-                    self.handler.request_history(ttype, target_id)
-            else:
-                self._print("system", _fmt_time(_now()), "", "Usage: /history <target>")
-        elif cmd == "/contacts":
-            self._show_contacts()
+
+    def _file_command(self, parts):
+        if len(parts) >= 3:
+            self._send_file(parts[1], parts[2])
         else:
-            self._print("system", _fmt_time(_now()), "", f"Unknown: {cmd}. Type /help")
+            self._print("system", _fmt_time(_now()), "", "Usage: /sendfile <username> <filepath>")
 
     def _show_help(self):
         self._print("system", _fmt_time(_now()), "", "\n".join([
