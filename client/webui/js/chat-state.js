@@ -12,7 +12,9 @@
     const messages = mergeMessages(state.messages, [data], ctx.username);
     const key = chatKeyForMessage(data, ctx.username);
     const next = {...state, messages};
-    if (key) {
+    // A single incoming event adds at most one row. Replays may update
+    // metadata, but they must not increment unread or reorder the sidebar.
+    if (key && messages.length > state.messages.length) {
       next.lastMsgTimes = {...state.lastMsgTimes, [key]: data.timestamp || now};
       if (data.sender !== ctx.username && !messageBelongsToChat(data, ctx)) {
         next.unreadCounts = {...state.unreadCounts, [key]: (state.unreadCounts[key] || 0) + 1};
@@ -54,7 +56,7 @@
 
   function acknowledge(prev, data, username) {
     var updated = prev.map(function (m) {
-      if (m.local_msg_id === data.local_msg_id || m.msg_id === data.msg_id) {
+      if ((data.local_msg_id && m.local_msg_id === data.local_msg_id) || (data.msg_id && m.msg_id === data.msg_id)) {
         var hasServerId = data.msg_id && data.msg_id !== data.local_msg_id;
         var status = data.status || (hasServerId ? 'sent' : (m.status || 'sent'));
         var next = Object.assign({}, m, {

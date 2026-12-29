@@ -100,6 +100,9 @@
     var aLocal = isLocalMessage(a);
     var bLocal = isLocalMessage(b);
     if (aLocal === bLocal) return false;
+    // Two tracked sends may legitimately repeat the same text.
+    if (a.local_msg_id && b.local_msg_id && a.local_msg_id !== b.local_msg_id) return false;
+    if (['rejected', 'unconfirmed'].includes((aLocal ? a : b).status)) return false;
     if (a.type !== b.type) return false;
     if (a.type === 'system' || b.type === 'system') return false;
 
