@@ -20,7 +20,7 @@ from server.protocol import MessageType, decode_messages, encode_message
 
 
 HOST = "127.0.0.1"
-PORT = 8888
+PORT = int(os.environ.get("IM_TEST_PORT", "8888"))
 TIMEOUT = 5
 SUFFIX = uuid.uuid4().hex[:8]
 

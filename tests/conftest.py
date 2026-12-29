@@ -2,7 +2,6 @@
 pytest 配置文件与 fixtures
 """
 
-import asyncio
 import sys
 from pathlib import Path
 
@@ -19,14 +18,6 @@ if str(CLIENT_DIR) not in sys.path:
 
 
 # ── 通用 fixtures ──────────────────────────────────────────────────
-
-
-@pytest.fixture(scope="session")
-def event_loop():
-    """为 session 级异步 fixture 提供事件循环。"""
-    loop = asyncio.new_event_loop()
-    yield loop
-    loop.close()
 
 
 @pytest.fixture
